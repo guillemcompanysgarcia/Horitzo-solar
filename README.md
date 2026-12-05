@@ -25,6 +25,7 @@ No cal compte de GitHub ni la Play Store. És gratuïta, funciona sense connexi�
 - ↶ **Desfer** per a qualsevol canvi: captures, escombrats, esborrats, edicions i correccions.
 - 🔋 La càmera s'atura fora de la pantalla de mesura, així gasta menys bateria i el mòbil no s'escalfa.
 - 🔔 Avís quan hi ha una versió nova.
+- 🎓 **Tutorial** el primer cop que obres l'app: què fa i les matemàtiques que hi ha al darrere. Es pot saltar i tornar a veure des d'Ajustos.
 
 ## 📲 Instal·lació (Android)
 
@@ -97,6 +98,7 @@ No cal compte de GitHub ni la Play Store. És gratuïta, funciona sense connexi�
 ```
 index.html      Interfície (HTML + CSS)
 app.js          Lògica de l'app (sensors, mesura, realitat augmentada, gràfics, exportació, projectes)
+tutorial.js     Tutorial del primer ús (què fa l'eina i les matemàtiques)
 calc.js         Càlculs purs: posició del sol (NOAA), declinació WMM2025, perfil i anàlisi mensual
 manifest.json   Manifest PWA (instal·lació)
 sw.js           Service worker (funcionament sense connexió)

@@ -116,6 +116,26 @@ td img{width:38px;height:38px;object-fit:cover;border-radius:6px;display:block}
 .modal p{color:#fff;text-align:center}
 code{background:#0d1014;padding:2px 4px;border-radius:4px;word-break:break-all;font-size:12px}
 #printArea{display:none}
+/* ---- Tutorial ---- */
+#tut{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:60;padding:14px}
+#tut .tc{background:var(--panel);border:1px solid var(--line);border-radius:16px;max-width:440px;width:100%;max-height:92vh;display:flex;flex-direction:column;overflow:hidden}
+#tut .th{display:flex;justify-content:space-between;align-items:center;padding:10px 12px 0}
+#tut .th small{color:var(--mut)}
+#tutSkip{background:none;border:0;color:var(--mut);font-size:14px;padding:6px 4px}
+#tutBody{padding:4px 16px 8px;overflow-y:auto;flex:1}
+#tutBody h2{font-size:20px;margin:6px 0 8px}
+#tutBody p,#tutBody li{color:#c9d1da;font-size:14.5px;line-height:1.5}
+#tutBody ul{padding-left:20px;margin:6px 0}
+#tutBody svg{display:block;width:100%;height:auto;margin:6px 0 4px}
+#tutBody .big{font-size:52px;text-align:center;margin:6px 0 0}
+.eq{background:#0d1014;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;font-family:ui-monospace,Consolas,monospace;font-size:13px;color:var(--txt);overflow-x:auto;white-space:nowrap}
+.eq small{font-family:system-ui,sans-serif;color:var(--mut);white-space:normal;display:block;margin-top:3px;font-size:12px}
+.tip{background:#f5b30118;border-left:3px solid var(--acc);padding:6px 10px;border-radius:6px;font-size:13.5px;color:#e8ecf1;margin:8px 0}
+#tutDots{display:flex;gap:6px;justify-content:center;padding:6px 0}
+#tutDots i{width:8px;height:8px;border-radius:50%;background:var(--line);transition:width .2s}
+#tutDots i.on{background:var(--acc);width:20px;border-radius:4px}
+#tut .tf{display:flex;gap:8px;padding:6px 14px 14px}
+#tut .tf button{margin:0;text-align:center}
 @media print{
   html,body{overflow:visible;height:auto;background:#fff}
   body>*{display:none !important}
@@ -167,6 +187,7 @@ code{background:#0d1014;padding:2px 4px;border-radius:4px;word-break:break-all;f
       </ul>
       <button class="b pri" id="btnStart" style="max-width:320px">Iniciar càmera i sensors</button>
       <p><small>Cal donar permís de càmera, orientació i ubicació.</small></p>
+      <button class="b" id="btnTut0" style="max-width:320px;text-align:center">❓ Com funciona? (tutorial)</button>
     </div>
   </section>
 
@@ -302,6 +323,7 @@ code{background:#0d1014;padding:2px 4px;border-radius:4px;word-break:break-all;f
     </div>
     <div class="card">
       <h3>Com mesurar</h3>
+      <button class="b" id="btnTut1">❓ Tornar a veure el tutorial</button>
       <ol style="padding-left:18px;margin:0">
         <li>Situa't on aniran les plaques.</li>
         <li>Calibra la brúixola fent un «8» amb el mòbil. Allunya't de metalls, bigues i cotxes.</li>
@@ -328,9 +350,16 @@ code{background:#0d1014;padding:2px 4px;border-radius:4px;word-break:break-all;f
 <div id="msg"></div>
 <div id="upd"><span style="flex:1">Hi ha una versió nova de l'app.</span><button id="updBtn">Actualitzar</button></div>
 <div class="modal" id="photoModal"><img id="photoImg" alt="Foto del punt"><p id="photoTxt"></p><button class="b" style="max-width:300px" id="photoClose">Tancar</button></div>
+<div id="tut" role="dialog" aria-modal="true" aria-label="Tutorial"><div class="tc">
+  <div class="th"><small id="tutStep"></small><button id="tutSkip">Saltar ✕</button></div>
+  <div id="tutBody"></div>
+  <div id="tutDots"></div>
+  <div class="tf"><button class="b" id="tutPrev">← Enrere</button><button class="b pri" id="tutNext">Següent →</button></div>
+</div></div>
 <div id="printArea"><img id="printImg" alt="Informe"></div>
 
 <script src="calc.js"></script>
 <script src="app.js"></script>
+<script src="tutorial.js"></script>
 </body>
 </html>

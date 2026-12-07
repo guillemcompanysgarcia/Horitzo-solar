@@ -2,7 +2,7 @@
 
 Web app per mesurar el **perfil d'horitzó** (ombres d'edificis, arbres i muntanyes) d'una ubicació on vols instal·lar plaques solars, només amb el mòbil. Fa servir la càmera, la brúixola, l'inclinòmetre i el GPS. Et diu **quantes hores de sol directe tindran les plaques cada mes** i quant perdràs per les ombres, i exporta el perfil per a **PVGIS**, **PVsyst**, **SAM** o en **CSV**.
 
-### 👉 [Obrir l'app](https://guillemcompanysgarcia.github.io/Horitzo-solar/)
+### 👉 [Obrir l'app](https://jambo-mas.github.io/horitzo-solar/)
 
 No cal compte de GitHub ni la Play Store. És gratuïta, funciona sense connexió un cop instal·lada, i les dades es queden al teu mòbil.
 
@@ -30,7 +30,7 @@ No cal compte de GitHub ni la Play Store. És gratuïta, funciona sense connexi�
 
 ## 📲 Instal·lació (Android)
 
-1. Obre **https://guillemcompanysgarcia.github.io/Horitzo-solar/** amb **Chrome**.
+1. Obre **https://jambo-mas.github.io/horitzo-solar/** amb **Chrome**.
 2. Al menú ⋮, tria **«Afegeix a la pantalla d'inici»** (o «Instal·la l'aplicació»).
 3. Obre-la i prem **«Iniciar càmera i sensors»**. Accepta els permisos de càmera, moviment i ubicació.
 
@@ -93,7 +93,7 @@ No cal compte de GitHub ni la Play Store. És gratuïta, funciona sense connexi�
 1. Inicia la sessió a GitHub, obre aquest repositori i prem **Fork**.
 2. A la teva còpia, ves a **Settings → Pages** (al mòbil, *Settings* és dins de **More ▾**).
 3. A *Source*, tria **Deploy from a branch**, la branca `main` i la carpeta `/ (root)`, i prem **Save**.
-4. En 1 o 2 minuts estarà a `https://EL-TEU-USUARI.github.io/Horitzo-solar/`.
+4. En 1 o 2 minuts estarà a `https://EL-TEU-USUARI.github.io/horitzo-solar/`.
 
 ## 🗂️ Estructura
 

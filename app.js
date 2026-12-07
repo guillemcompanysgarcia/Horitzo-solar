@@ -19,7 +19,7 @@ const nrm=a=>{const m=Math.hypot(...a)||1;return a.map(v=>v/m)};
    ===================================================================== */
 const PDEF={name:'',points:[],lat:null,lon:null,azMode:'decl',declAuto:true,decl:1.5,sunCals:[],elOff:0,compBias:0,
   ref:null,refLast:null,maxGap:30,gapMode:'interp',tilt:30,paz:180,kwp:3,loss:14,treeTransp:50};
-const GDEF={smooth:12,pvStep:5,focalW:null,photos:false,chMonths:false,chClock:true,share:false,ar:true,pvOpt:false};
+const GDEF={smooth:12,pvStep:5,focalW:null,photos:false,chMonths:false,chClock:true,share:false,ar:true,pvOpt:false,pano:true};
 const KEY='horitzo2';
 
 /* Converteix un projecte de la v1 (o un .json antic) al format actual */
@@ -111,7 +111,7 @@ async function grabPhoto(id){
   try{await IDB.put(id,b);return true}catch(e){return false}
 }
 async function prunePhotos(){ // esborra fotos de punts que ja no existeixen en cap projecte
-  try{const used=new Set();Object.values(DB.projects).forEach(p=>p.points.forEach(q=>used.add(q.id)));
+  try{const used=new Set();Object.values(DB.projects).forEach(p=>{used.add('pano:'+p.id);p.points.forEach(q=>used.add(q.id))});
     const ks=await IDB.keys();for(const k of ks)if(!used.has(k))await IDB.del(k)}catch(e){}
 }
 const blobToData=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
@@ -216,6 +216,7 @@ function loop(){
   if(sweep.on)sweepTick();
   drawStrip(az,el);
   drawAR(current(5));
+  if(G.pano&&stream&&!document.hidden)panoTick();
 }
 
 /* ---------- Captura i escombrat ---------- */
@@ -369,6 +370,169 @@ function drawAR(c){
   }
 }
 
+/* ---------- Panoràmica: es construeix sola mentre apuntes la càmera ----------
+   Projecció equirectangular en coordenades magnètiques (com els punts): columna = azimut magnètic,
+   fila = elevació del sensor. Així, si després canvia la correcció d'azimut, la foto es desplaça igual que els punts. */
+const PANO={ppd:6,elMin:-20,elMax:75};
+PANO.W=360*PANO.ppd;PANO.H=(PANO.elMax-PANO.elMin)*PANO.ppd;
+const pano={pid:null,cv:null,g:null,img:null,q:null,has:false,dirty:false,last:0,saveT:null,sc:null,sg:null,rs:null,rc:null,gen:0};
+function panoReset(){
+  if(!pano.cv){pano.cv=document.createElement('canvas');pano.cv.width=PANO.W;pano.cv.height=PANO.H;pano.g=pano.cv.getContext('2d',{willReadFrequently:true});
+    pano.rs=new Float32Array(PANO.H);pano.rc=new Float32Array(PANO.H);
+    for(let j=0;j<PANO.H;j++){const e=(PANO.elMax-(j+0.5)/PANO.ppd)*D2R;pano.rs[j]=Math.sin(e);pano.rc[j]=Math.cos(e)}}
+  pano.g.clearRect(0,0,PANO.W,PANO.H);pano.img=pano.g.createImageData(PANO.W,PANO.H);pano.q=new Uint8Array(PANO.W*PANO.H);pano.has=false;pano.dirty=false;
+}
+async function panoLoad(pid){
+  panoSave();const gen=++pano.gen;panoReset();pano.pid=pid;
+  try{const b=await IDB.get('pano:'+pid);if(!b||gen!==pano.gen)return;
+    const bm=await createImageBitmap(b);if(gen!==pano.gen)return;
+    pano.g.drawImage(bm,0,0,PANO.W,PANO.H);pano.img=pano.g.getImageData(0,0,PANO.W,PANO.H);
+    const d=pano.img.data;for(let k=0;k<pano.q.length;k++)if(d[k*4+3]>0)pano.q[k]=90; // les fotos noves i centrades poden substituir les antigues
+    pano.has=true;if(curView==='grafic')renderPano();
+  }catch(e){}
+}
+function panoSave(){
+  clearTimeout(pano.saveT);if(!pano.dirty||!pano.pid)return;
+  pano.dirty=false;const pid=pano.pid;
+  pano.cv.toBlob(b=>{if(b)IDB.put('pano:'+pid,b).catch(()=>{})},'image/webp',0.85);
+}
+function panoTick(){
+  const now=performance.now();if(now-pano.last<220)return;
+  const v=$('video'),vw=v.videoWidth,vh=v.videoHeight;if(!vw||!vh||v.readyState<2||!pano.pid)return;
+  const c=current(3);if(!c||c.spread>1.2||c.el>58||c.el<-50)return;
+  pano.last=now;
+  // fotograma reduït (costat llarg 480 px)
+  const k=480/Math.max(vw,vh),sw=Math.round(vw*k),sh=Math.round(vh*k);
+  if(!pano.sc){pano.sc=document.createElement('canvas');pano.sg=pano.sc.getContext('2d',{willReadFrequently:true})}
+  if(pano.sc.width!==sw||pano.sc.height!==sh){pano.sc.width=sw;pano.sc.height=sh}
+  pano.sg.drawImage(v,0,0,sw,sh);const src=pano.sg.getImageData(0,0,sw,sh).data;
+  // mateix model de càmera que la realitat augmentada
+  const Wd=$('ar').clientWidth||vw,Hd=$('ar').clientHeight||vh,scr=Math.max(Wd/vw,Hd/vh);
+  const fv=focalPx(Wd,Hd)/scr*k;
+  const f=c.f,Yd=c.u,Xd=cross(Yd,[-f[0],-f[1],-f[2]]);
+  const rot=((screen.orientation&&screen.orientation.angle)||window.orientation||0)*D2R,cr=Math.cos(rot),sr=Math.sin(rot);
+  const bias=+S.compBias||0,camAz=c.magAz;
+  // límits del fotograma en azimut/elevació
+  let a0=1e9,a1=-1e9,e0=1e9,e1=-1e9;
+  for(let t=0;t<=16;t++){const s=t/16;for(const [px,py] of [[s*sw,0],[s*sw,sh],[0,s*sh],[sw,s*sh]]){
+    const x=(px-sw/2)/fv,y=(sh/2-py)/fv,sx=x*cr+y*sr,sy=-x*sr+y*cr;
+    const d=nrm([f[0]+sx*Xd[0]+sy*Yd[0],f[1]+sx*Xd[1]+sy*Yd[1],f[2]+sx*Xd[2]+sy*Yd[2]]);
+    const da=wrap180(Math.atan2(d[0],d[1])*R2D-bias-camAz),el=Math.asin(Math.max(-1,Math.min(1,d[2])))*R2D;
+    a0=Math.min(a0,da);a1=Math.max(a1,da);e0=Math.min(e0,el);e1=Math.max(e1,el)}}
+  if(a1-a0>170)return;
+  const P=PANO.ppd,j0=Math.max(0,Math.floor((PANO.elMax-e1)*P)),j1=Math.min(PANO.H-1,Math.ceil((PANO.elMax-e0)*P));
+  if(j1<j0)return;
+  const i0=Math.floor((camAz+a0)*P),i1=Math.ceil((camAz+a1)*P),nc=i1-i0+1;
+  const cs=new Float32Array(nc),cc=new Float32Array(nc);
+  for(let n=0;n<nc;n++){const a=((i0+n+0.5)/P+bias)*D2R;cs[n]=Math.sin(a);cc[n]=Math.cos(a)}
+  const D=pano.img.data,Q=pano.q,hw=sw/2,hh=sh/2;
+  for(let j=j0;j<=j1;j++){
+    const se=pano.rs[j],ce=pano.rc[j],row=j*PANO.W;
+    for(let n=0;n<nc;n++){
+      const w0=ce*cs[n],w1=ce*cc[n];
+      const dz=w0*f[0]+w1*f[1]+se*f[2];if(dz<0.3)continue;
+      const sx=(w0*Xd[0]+w1*Xd[1]+se*Xd[2])/dz,sy=(w0*Yd[0]+w1*Yd[1]+se*Yd[2])/dz;
+      const px=hw+fv*(sx*cr-sy*sr),py=hh-fv*(sx*sr+sy*cr);
+      if(px<0.5||py<0.5||px>sw-1.5||py>sh-1.5)continue;
+      const q=255-Math.round(190*Math.max(Math.abs(px-hw)/hw,Math.abs(py-hh)/hh)); // millor com més a prop del centre
+      let col=(i0+n)%PANO.W;if(col<0)col+=PANO.W;
+      const idx=row+col;if(q<Q[idx])continue;
+      Q[idx]=q;
+      const x0=px|0,y0=py|0,fx=px-x0,fy=py-y0,s0=(y0*sw+x0)*4,s1=s0+sw*4,o=idx*4;
+      for(let ch=0;ch<3;ch++){const t=src[s0+ch]+(src[s0+4+ch]-src[s0+ch])*fx,b=src[s1+ch]+(src[s1+4+ch]-src[s1+ch])*fx;D[o+ch]=t+(b-t)*fy}
+      D[o+3]=255;
+    }
+  }
+  // actualitza el canvas només a la zona tocada (pot creuar el nord)
+  const dy=j0,dh=j1-j0+1;let s=((i0%PANO.W)+PANO.W)%PANO.W;
+  if(nc>=PANO.W)pano.g.putImageData(pano.img,0,0,0,dy,PANO.W,dh);
+  else if(s+nc<=PANO.W)pano.g.putImageData(pano.img,0,0,s,dy,nc,dh);
+  else{pano.g.putImageData(pano.img,0,0,s,dy,PANO.W-s,dh);pano.g.putImageData(pano.img,0,0,0,dy,s+nc-PANO.W,dh)}
+  pano.has=true;pano.dirty=true;clearTimeout(pano.saveT);pano.saveT=setTimeout(panoSave,4000);
+}
+function panoCoverage(){ // % de l'horitzó (franja de 0° a 10°) amb imatge
+  if(!pano.has)return 0;const j0=Math.round((PANO.elMax-10)*PANO.ppd),j1=Math.round(PANO.elMax*PANO.ppd);let n=0;
+  for(let i=0;i<PANO.W;i++){for(let j=j0;j<=j1;j+=6)if(pano.q[j*PANO.W+i]){n++;break}}
+  return n/PANO.W*100;
+}
+// Dibuixa la panoràmica amb el perfil, els punts i les trajectòries del sol (azimut geogràfic 0–360°)
+function drawPano(cv,opt={}){
+  const ppd=opt.ppd||4,dpr=opt.dpr||1,fs=opt.fs||12,top=opt.top||0,bot=opt.bot||0;
+  const lat=S.lat!=null?S.lat:41.4,lon=S.lon!=null?S.lon:2.17,clock=G.chClock&&S.lon!=null;
+  const paths=chartPaths(lat,lon,clock),hz=H(),ac=azCorr(),ec=elCorr();
+  const sunMax=Math.max(...paths.map(p=>Math.max(...p.pts.map(q=>q.el))));
+  const elHi=Math.min(90,Math.max(40,Math.ceil((sunMax+10)/5)*5)),elLo=-10;
+  const W=360*ppd,Hh=(elHi-elLo)*ppd+top+bot;
+  cv.width=Math.round(W*dpr);cv.height=Math.round(Hh*dpr);
+  if(opt.css!==false){cv.style.width=W+'px';cv.style.height=Hh+'px'}
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+  g.fillStyle='#0d1014';g.fillRect(0,0,W,Hh);
+  const X=a=>norm360(a)*ppd,Y=e=>top+(elHi-e)*ppd;
+  g.save();g.beginPath();g.rect(0,top,W,Hh-top-bot);g.clip();
+  if(pano.has){ // la foto: azimut geogràfic = magnètic + correcció
+    const sc=ppd/PANO.ppd,dx=norm360(ac)*ppd,dy=Y(PANO.elMax+ec);
+    g.imageSmoothingQuality='high';
+    for(const o of [dx-W,dx])g.drawImage(pano.cv,o,dy,W,PANO.H*sc);
+    g.fillStyle='#0000002a';g.fillRect(0,0,W,Hh);
+  }
+  g.lineWidth=1;g.font=(fs-1)+'px sans-serif';
+  for(let a=0;a<360;a+=10){g.strokeStyle=a%90===0?'#ffffff55':'#ffffff1c';g.beginPath();g.moveTo(X(a)+0.5,top);g.lineTo(X(a)+0.5,Hh-bot);g.stroke()}
+  for(let e=-10;e<=elHi;e+=10){g.strokeStyle=e===0?'#ffffff66':'#ffffff1c';g.setLineDash(e===0?[6,5]:[]);g.beginPath();g.moveTo(0,Y(e));g.lineTo(W,Y(e));g.stroke()}
+  g.setLineDash([]);
+  const label=(t,x,y,col,al='center',font)=>{g.font=font||('bold '+fs+'px sans-serif');g.textAlign=al;g.lineJoin='round';g.lineWidth=3;g.strokeStyle='#000b';g.strokeText(t,x,y);g.fillStyle=col;g.fillText(t,x,y)};
+  // perfil i punts
+  if(S.points.length>1){
+    const line=fn=>{g.beginPath();for(let a=0;a<=360;a+=0.5){const x=a*ppd,y=Y(fn(a===360?0:a));a?g.lineTo(x,y):g.moveTo(x,y)}};
+    if(!pano.has){line(a=>hz.at(a));g.lineTo(W,Y(elLo));g.lineTo(0,Y(elLo));g.closePath();g.fillStyle='#8892a066';g.fill()}
+    line(a=>hz.at(a));g.strokeStyle='#000a';g.lineWidth=4;g.stroke();g.strokeStyle='#e8ecf1';g.lineWidth=1.8;g.stroke();
+  }
+  S.points.forEach(p=>{const x=X(trueAz(p)),y=Y(corrEl(p));g.fillStyle='#000a';g.beginPath();g.arc(x,y,p.sweep?3:4.5,0,7);g.fill();
+    g.fillStyle=p.tree?'#3ccf6e':'#f5b301';g.beginPath();g.arc(x,y,p.sweep?2:3.5,0,7);g.fill()});
+  // trajectòries del sol amb les hores
+  paths.forEach(pa=>{
+    const segs=[];let cur=[];
+    pa.pts.forEach(s=>{if(s.el<elLo){if(cur.length)segs.push(cur);cur=[];return}const x=X(s.az);if(cur.length&&Math.abs(x-cur[cur.length-1][0])>W/2){segs.push(cur);cur=[]}cur.push([x,Y(s.el)])});
+    if(cur.length)segs.push(cur);
+    segs.forEach(sg=>{g.beginPath();sg.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.strokeStyle='#000a';g.lineWidth=4.5;g.stroke();g.strokeStyle=pa.col;g.lineWidth=2.5;g.stroke()});
+    pa.pts.forEach(s=>{if(s.hourMark==null||s.el<0)return;const x=X(s.az),y=Y(s.el);
+      g.fillStyle=pa.col;g.beginPath();g.arc(x,y,3.5,0,7);g.fill();
+      if(pa.labels)label(s.hourMark+'h',x,y-7,pa.col)});
+  });
+  // orientació de les plaques
+  g.setLineDash([5,5]);g.strokeStyle='#ff5a5a';g.lineWidth=1.5;g.beginPath();g.moveTo(X(+S.paz||180),top);g.lineTo(X(+S.paz||180),Hh-bot);g.stroke();g.setLineDash([]);
+  // escales
+  for(let a=0;a<360;a+=30)label(a%90===0?['N','E','S','O'][a/90]:a+'°',X(a)+(a===0?14:0),top+fs+4,'#fff');
+  for(let a=0;a<360;a+=90)for(let e=10;e<elHi-6;e+=10)label(e+'°',X(a)+4,Y(e)-3,'#ffffffb0','left',(fs-2)+'px sans-serif');
+  if(!pano.has)label('Encara no hi ha foto: a Mesura, amb 🖼 activat, apunta la càmera a tot l\'horitzó.',W/2,Y(elLo+4),'#ffd400');
+  g.restore();
+  return {W,Hh,paths,X,Y};
+}
+function renderPano(){
+  const cv=$('panoCv');if(!cv)return;
+  drawPano(cv,{ppd:4,dpr:Math.min(2,devicePixelRatio||1)});
+  const wrap=$('panoWrap');if(!wrap.dataset.init){wrap.dataset.init=1;wrap.scrollLeft=(cv.clientWidth-wrap.clientWidth)/2}
+  $('panoInfo').innerHTML=pano.has?`Hi ha foto del ${fmt(panoCoverage(),0)} % de l'horitzó. Llisca per veure-la sencera. Les corbes són el recorregut del sol i els punts grocs/verds, les teves captures.`:
+    'La panoràmica es construeix sola a la pantalla <b>Mesura</b> mentre apuntes la càmera (botó 🖼 activat). Gira lentament per tot l\'horitzó.';
+}
+function panoExport(){
+  const ppd=5,top=110,bot=60,c=document.createElement('canvas');
+  const r=drawPano(c,{ppd,fs:15,top,bot,css:false});const g=c.getContext('2d');
+  g.fillStyle='#111418';g.fillRect(0,0,r.W,top);g.fillRect(0,r.Hh-bot,r.W,bot);
+  g.textAlign='left';g.fillStyle='#f5b301';g.font='bold 36px sans-serif';g.fillText('☀ Panoràmica de l\'horitzó',24,50);
+  g.fillStyle='#fff';g.font='21px sans-serif';
+  g.fillText((S.name||'Emplaçament sense nom')+' · '+new Date().toLocaleDateString('ca',{day:'numeric',month:'long',year:'numeric'})+(S.lat!=null?` · lat. ${fmt(S.lat,4)}°, lon. ${fmt(S.lon,4)}°`:'')+` · correcció d'azimut ${correctionText()}`,24,88);
+  let x=24;const y=r.Hh-bot/2+7;g.font='19px sans-serif';
+  const leg=[['#e8ecf1','Perfil mesurat'],['#f5b301','Punts']];
+  if(G.chMonths)leg.push(['#62c4c9','Sol el dia 21 de cada mes']);else leg.push(['#ff8c3a','21 juny'],['#3ccf6e','Equinoccis'],['#4ea1ff','21 des.']);
+  leg.push(['#ff5a5a','Orientació plaques'],['#aaa','Hores en '+(G.chClock&&S.lon!=null?'hora oficial':'hora solar')]);
+  leg.forEach(([col,t])=>{g.fillStyle=col;g.fillRect(x,y-9,26,6);g.fillStyle='#ddd';g.fillText(t,x+34,y);x+=g.measureText(t).width+60});
+  return c;
+}
+$('tPano').onclick=()=>{G.pano=!G.pano;save();updTools();toast(G.pano?'🖼 Panoràmica activada: apunta la càmera a tot l\'horitzó i es construeix sola':'Panoràmica en pausa',2600)};
+$('btnPanoShare').onclick=()=>{if(!pano.has&&S.points.length<2){toast('Encara no hi ha panoràmica ni punts');return}panoExport().toBlob(b=>out(fname('jpg','_panoramica'),b),'image/jpeg',0.9)};
+$('btnPanoDel').onclick=()=>{if(!pano.has)return;if(!confirm('Vols esborrar la foto panoràmica d\'aquest projecte? Els punts no s\'esborren.'))return;
+  pano.gen++;panoReset();IDB.del('pano:'+S.id).catch(()=>{});renderPano();toast('Panoràmica esborrada')};
+
 /* ---------- Barra de modes (calibratges) ---------- */
 function setMode(m,html,btns=[]){
   mode=m;$('modeTxt').innerHTML=html;const box=$('modeBtns');box.innerHTML='';
@@ -454,6 +618,7 @@ function updTools(){
   $('tAr').classList.toggle('on',!!G.ar);
   $('tTree').classList.toggle('on',treeMode);$('cross').classList.toggle('tree',treeMode);
   $('tRef').classList.toggle('on',!!S.ref);
+  $('tPano').classList.toggle('on',!!G.pano);
 }
 $('tAr').onclick=()=>{G.ar=!G.ar;save();updTools();toast(G.ar?'🌞 Recorregut del sol activat':'Recorregut del sol desactivat')};
 $('tTree').onclick=()=>{treeMode=!treeMode;updTools();toast(treeMode?'🌳 Les captures es marquen com a arbre caducifoli':'🏠 Les captures es marquen com a obstacle sòlid',2200)};
@@ -575,7 +740,7 @@ function renderGraph(){
   ['tilt','paz','kwp','loss'].forEach(k=>$(k).value=S[k]);
   document.querySelectorAll('#pazChips button').forEach(b=>b.classList.toggle('on',+b.dataset.a===+S.paz));
   $('chMonths').checked=G.chMonths;$('chClock').checked=G.chClock;
-  renderStats();renderMonthly();
+  renderStats();renderMonthly();renderPano();
 }
 ['tilt','paz','kwp','loss'].forEach(k=>$(k).addEventListener('change',()=>{const v=parseFloat($(k).value);if(!isNaN(v)){S[k]=k==='paz'?norm360(v):v;save()}renderGraph()}));
 $('pazChips').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.paz=+b.dataset.a;save();renderGraph()};
@@ -728,7 +893,8 @@ $('exRaw').onclick=()=>{if(!S.points.length)return toast('No hi ha punts');
 $('exJson').onclick=async()=>{
   const photos={};
   for(const p of S.points)if(p.photo){try{const b=await IDB.get(p.id);if(b)photos[p.id]=await blobToData(b)}catch(e){}}
-  out(fname('json'),JSON.stringify({app:'horitzo-solar',v:2,project:S,photos}),'application/json');
+  let panoData=null;panoSave();if(pano.has)try{panoData=await new Promise(r=>pano.cv.toBlob(b=>r(b?blobToData(b):null),'image/webp',0.85))}catch(e){}
+  out(fname('json'),JSON.stringify({app:'horitzo-solar',v:2,project:S,photos,pano:panoData}),'application/json');
 };
 $('imJson').onclick=()=>$('fileIn').click();
 $('fileIn').onchange=async e=>{
@@ -739,6 +905,7 @@ $('fileIn').onchange=async e=>{
     else if(Array.isArray(j.points))p=fromV1(j);else throw 0;
     p.points=p.points.map(q=>({...q,id:q.id||uid()}));
     if(j.photos)for(const q of p.points){const d=j.photos[q.id];if(d){try{const b=await (await fetch(d)).blob();q.id=uid();await IDB.put(q.id,b);q.photo=true}catch(_){q.photo=false}}else q.photo=false}
+    if(j.pano)try{await IDB.put('pano:'+p.id,await (await fetch(j.pano)).blob())}catch(_){}
     p.created=Date.now();DB.projects[p.id]=p;switchProject(p.id);toast('Projecte obert: '+(p.name||'sense nom')+' ('+p.points.length+' punts)',2500);
   }catch(_){toast('Fitxer no vàlid')}
   e.target.value='';
@@ -752,15 +919,17 @@ function fillProjects(){
   const ps=Object.values(DB.projects).sort((a,b)=>(b.updated||0)-(a.updated||0));
   $('projSel').innerHTML=ps.map(p=>`<option value="${esc(p.id)}"${p.id===S.id?' selected':''}>${esc(projLabel(p))}</option>`).join('');
 }
-function switchProject(id){DB.cur=id;S=DB.projects[id];ver++;save();endMode();fillSettings();updTools();refreshView()}
+function switchProject(id){DB.cur=id;S=DB.projects[id];ver++;save();endMode();panoLoad(id);fillSettings();updTools();refreshView()}
 $('projSel').onchange=()=>switchProject($('projSel').value);
 $('pNew').onclick=()=>{
   const name=prompt('Nom del nou emplaçament:','');if(name==null)return;
   const p={...PDEF,id:uid(),name:name.trim(),created:Date.now(),declAuto:S.declAuto,tilt:S.tilt,paz:S.paz,kwp:S.kwp,loss:S.loss,treeTransp:S.treeTransp};
   DB.projects[p.id]=p;switchProject(p.id);if(started)gps(true);toast('Projecte nou creat. Recorda calibrar amb el sol.',3000);
 };
-$('pDup').onclick=()=>{const p=JSON.parse(JSON.stringify(S));p.id=uid();p.name=(S.name||'Projecte')+' (còpia)';p.created=Date.now();
-  p.points.forEach(q=>{if(q.photo)q.photo=false});DB.projects[p.id]=p;switchProject(p.id);toast('Projecte duplicat (sense fotos)')};
+$('pDup').onclick=async()=>{const p=JSON.parse(JSON.stringify(S));p.id=uid();p.name=(S.name||'Projecte')+' (còpia)';p.created=Date.now();
+  p.points.forEach(q=>{if(q.photo)q.photo=false});DB.projects[p.id]=p;panoSave();
+  try{const b=await IDB.get('pano:'+S.id);if(b)await IDB.put('pano:'+p.id,b)}catch(e){}
+  switchProject(p.id);toast('Projecte duplicat (sense les fotos dels punts)')};
 $('pDel').onclick=()=>{
   if(!confirm(`Vols esborrar el projecte «${S.name||'Sense nom'}» i els seus ${S.points.length} punts? No es pot desfer.`))return;
   delete DB.projects[S.id];
@@ -815,7 +984,7 @@ $('btnFov').onclick=openFov;
    ===================================================================== */
 function refreshView(){show(curView)}
 function show(v){
-  if(v!=='mesura'){if(mode)endMode();if(sweep.on)endSweep()}
+  if(v!=='mesura'){if(mode)endMode();if(sweep.on)endSweep();panoSave()}
   curView=v;
   document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
@@ -827,9 +996,10 @@ function show(v){
 }
 $('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};
 addEventListener('resize',()=>{if(curView==='grafic')drawChart($('chart'),0,0,{dpr:devicePixelRatio||1})});
+addEventListener('pagehide',panoSave);
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'){if(curView==='mesura'){startCamera();lockScreen()}}
-  else{stopCamera();if(sweep.on)endSweep()}
+  else{stopCamera();if(sweep.on)endSweep();panoSave()}
 });
 $('btnStart').onclick=start;
 if(navigator.canShare)$('shareWrap').style.display='flex';
@@ -844,6 +1014,6 @@ if('serviceWorker' in navigator){
 }
 $('updBtn').onclick=()=>location.reload();
 
-fillSettings();updTools();
+panoLoad(S.id);fillSettings();updTools();
 requestAnimationFrame(loop);
 setTimeout(prunePhotos,4000);

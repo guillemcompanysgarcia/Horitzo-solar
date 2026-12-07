@@ -21,6 +21,7 @@ No cal compte de GitHub ni la Play Store. És gratuïta, funciona sense connexi�
 - 🗂️ **Diversos projectes** (un per emplaçament). Obrir un .json ja no sobreescriu el projecte actual.
 - 📤 **Compartir directament** els fitxers (WhatsApp, correu…) en lloc de descarregar-los.
 - 🌐 **PVGIS amb els paràmetres reals** de les plaques, amb horitzó i sense per comparar.
+- 🖼️ **Panoràmica automàtica.** Mentre apuntes, l'app enganxa els fotogrames de la càmera en una foto de 360°. A **Gràfic** la veus amb les trajectòries del sol, les hores, el perfil i els punts a sobre, i la pots compartir com a imatge.
 - 📷 **Foto opcional** a cada captura per revisar-les després.
 - ↶ **Desfer** per a qualsevol canvi: captures, escombrats, esborrats, edicions i correccions.
 - 🔋 La càmera s'atura fora de la pantalla de mesura, així gasta menys bateria i el mòbil no s'escalfa.
@@ -50,8 +51,8 @@ No cal compte de GitHub ni la Play Store. És gratuïta, funciona sense connexi�
 
 | Pestanya | Què fa |
 |---|---|
-| 📷 **Mesura** | Càmera amb una creu de punteria i el recorregut del sol a sobre. Mostra l'azimut i l'elevació en temps real, l'indicador d'estabilitat i una franja amb el perfil capturat. Té els botons 🌞 (sol a la càmera), 🌳 (arbre) i 📍 (fita). |
-| 📈 **Gràfic** | Perfil d'horitzó amb el recorregut del sol (3 dates o el 21 de cada mes, en hora oficial o solar). Dades de les plaques, resum anual, taula mes a mes i informe. |
+| 📷 **Mesura** | Càmera amb una creu de punteria i el recorregut del sol a sobre. Mostra l'azimut i l'elevació en temps real, l'indicador d'estabilitat i una franja amb el perfil capturat. Té els botons 🌞 (sol a la càmera), 🌳 (arbre), 📍 (fita) i 🖼 (panoràmica). |
+| 📈 **Gràfic** | Perfil d'horitzó amb el recorregut del sol (3 dates o el 21 de cada mes, en hora oficial o solar), panoràmica amb el sol a sobre, dades de les plaques, resum anual, taula mes a mes i informe. |
 | 📋 **Punts** | Llista de punts per editar, canviar de tipus (🏠/🌳), veure'n la foto, esborrar o afegir a mà. |
 | ⬇️ **Exporta** | Fitxers per a PVGIS, PVsyst, SAM i CSV, càlcul a PVGIS amb horitzó i sense, i opcions per desar o obrir projectes. |
 | ⚙️ **Ajustos** | Projectes, ubicació, declinació (automàtica o manual), calibratges solars, fita, buits, arbres, camp de visió de la càmera, fotos i suavitzat. |
@@ -67,7 +68,8 @@ No cal compte de GitHub ni la Play Store. És gratuïta, funciona sense connexi�
 | **SAM (CSV)** | Taula de pèrdues del feix directe (%) per azimut × altitud, cada 10° | SAM → Shading → *Azimuth by altitude* |
 | **CSV genèric** | `azimut_deg,elevacio_deg` cada 1°, amb **Nord = 0°** | Excel, scripts, altres programes |
 | **CSV de punts** | Punts mesurats: valors corregits i en brut, tipus, origen i data | Traçabilitat |
-| **Projecte (.json)** | Tots els punts, ajustos i fotos | Continuar la mesura o compartir-la (també obre els .json de la v1) |
+| **Projecte (.json)** | Tots els punts, ajustos, fotos i panoràmica | Continuar la mesura o compartir-la (també obre els .json de la v1) |
+| **Panoràmica (JPG)** | Foto de 360° amb les trajectòries del sol, el perfil i els punts | Ensenyar d'un cop d'ull on fa ombra |
 | **Informe (PNG / PDF)** | Gràfic, resum, taula mes a mes i perfil per a PVGIS | Enviar a l'instal·lador |
 
 > Convé validar la importació a cada programa la primera vegada que el facis servir. Els fitxers d'exportació fan servir el perfil complet (els arbres amb fulles).

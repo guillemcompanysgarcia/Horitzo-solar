@@ -115,6 +115,7 @@ ${svgPanel}
 <li>📍 Desa una <b>fita</b> (una xemeneia, una antena) i comprova-la en acabar.</li>
 <li>✍️ <b>Mantén premut CAPTURA</b> i resegueix la silueta d'est a oest, passant pel sud. També pots tocar el botó per capturar punts solts.</li>
 <li>🌳 Activa el mode arbre abans de capturar arbres de fulla caduca.</li>
+<li>🖼 Amb el botó <b>Pano</b> activat, l'app fa sola una <b>foto panoràmica</b> mentre apuntes. Gira a poc a poc per tot l'horitzó i a <b>Gràfic</b> la veuràs amb el sol i els punts a sobre.</li>
 <li>📈 Mira <b>Gràfic</b>, posa-hi les dades de les plaques i comparteix l'informe.</li>
 </ul>
 <div class="tip">Mentre apuntes, veuràs les corbes del sol sobre la càmera. Si una corba passa per darrere d'un edifici, aquell dia, a aquella hora, hi haurà ombra.</div>`
